@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Direct Map Test</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { 
+            margin: 0; 
+            padding: 20px; 
+            font-family: Arial, sans-serif; 
+            background: #2563eb;
+            color: white;
+        }
+        #map { 
+            height: 400px; 
+            width: 100%; 
+            border: 2px solid white;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            background: rgba(255,255,255,0.2);
+            border-radius: 5px;
+        }
+        button {
+            padding: 10px 20px;
+            background: white;
+            color: #2563eb;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 10px 5px;
+            font-weight: bold;
+        }
+        button:hover { background: #f0f0f0; }
+    </style>
+</head>
+<body>
+    <h1>🗺️ Direct Map Test</h1>
+    
+    <div id="status" class="status">
+        Starting test...
+    </div>
+    
+    <button onclick="testMap()">🗺️ Test Map</button>
+    <button onclick="testLocation()">📍 Test Location</button>
+    
+    <div id="map"></div>
+    
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        let map = null;
+        
+        function updateStatus(message) {
+            document.getElementById('status').innerHTML = message;
+            console.log(message);
+        }
+        
+        function testMap() {
+            updateStatus('🧪 Testing map creation...');
+            
+            try {
+                // Clear map container
+                document.getElementById('map').innerHTML = '';
+                
+                // Create map
+                map = L.map('map').setView([28.6139, 77.2090], 13);
+                
+                // Add tiles
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '© OpenStreetMap contributors'
+                }).addTo(map);
+                
+                // Add test marker
+                L.marker([28.6139, 77.2090])
+                    .addTo(map)
+                    .bindPopup('✅ Map is working!')
+                    .openPopup();
+                
+                updateStatus('✅ Map created successfully!');
+                
+            } catch (error) {
+                updateStatus('❌ Map creation failed: ' + error.message);
+                console.error(error);
+            }
+        }
+        
+        function testLocation() {
+            if (!map) {
+                updateStatus('❌ Create map first');
+                return;
+            }
+            
+            updateStatus('📍 Requesting your location...');
+            
+            if (!navigator.geolocation) {
+                updateStatus('❌ Geolocation not supported');
+                return;
+            }
+            
+            navigator.geolocation.getCurrentPosition(
+                function(position) {
+                    const lat = position.coords.latitude;
+                    const lng = position.coords.longitude;
+                    
+                    // Center map on user
+                    map.setView([lat, lng], 15);
+                    
+                    // Add user marker
+                    L.marker([lat, lng])
+                        .addTo(map)
+                        .bindPopup('📍 You are here!')
+                        .openPopup();
+                    
+                    updateStatus(`✅ Found you at ${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+                },
+                function(error) {
+                    updateStatus('❌ Location error: ' + error.message);
+                }
+            );
+        }
+        
+        // Auto-test on load
+        window.onload = function() {
+            setTimeout(() => {
+                updateStatus('🚀 Auto-testing map...');
+                testMap();
+            }, 1000);
+        };
+    </script>
+</body>
+</html>

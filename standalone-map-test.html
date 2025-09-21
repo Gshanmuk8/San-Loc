@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Standalone Map Test</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: Arial, sans-serif;
+      background: linear-gradient(135deg, #2563eb, #3b82f6);
+      color: white;
+    }
+    .container {
+      max-width: 800px;
+      margin: 0 auto;
+      background: rgba(255,255,255,0.1);
+      padding: 20px;
+      border-radius: 15px;
+      backdrop-filter: blur(10px);
+    }
+    #map {
+      height: 400px;
+      width: 100%;
+      border-radius: 10px;
+      margin: 20px 0;
+      background: #f0f0f0;
+    }
+    .status {
+      padding: 10px;
+      margin: 10px 0;
+      border-radius: 5px;
+      background: rgba(255,255,255,0.2);
+    }
+    .error { background: rgba(239, 68, 68, 0.3); }
+    .success { background: rgba(34, 197, 94, 0.3); }
+    .info { background: rgba(59, 130, 246, 0.3); }
+    button {
+      padding: 10px 20px;
+      background: #3b82f6;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      margin: 5px;
+    }
+    button:hover { background: #2563eb; }
+  </style>
+  <!-- Load Leaflet directly -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+</head>
+<body>
+  <div class="container">
+    <h1>🗺️ Standalone Map Diagnostic</h1>
+    
+    <div id="status" class="status info">
+      Initializing diagnostic test...
+    </div>
+    
+    <div>
+      <button onclick="runDiagnostic()">🔍 Run Full Diagnostic</button>
+      <button onclick="initMap()">🗺️ Initialize Map</button>
+      <button onclick="getLocation()">📍 Get Location</button>
+    </div>
+    
+    <div id="map"></div>
+    
+    <div id="diagnosticResults">
+      <h3>Diagnostic Results:</h3>
+      <div id="results"></div>
+    </div>
+  </div>
+
+  <!-- Load Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  
+  <script>
+    let map = null;
+    let userMarker = null;
+    
+    function updateStatus(message, type = 'info') {
+      const statusDiv = document.getElementById('status');
+      statusDiv.className = `status ${type}`;
+      statusDiv.innerHTML = message;
+      console.log(`[${type.toUpperCase()}] ${message}`);
+    }
+    
+    function addResult(test, result, details = '') {
+      const resultsDiv = document.getElementById('results');
+      const status = result ? '✅ PASS' : '❌ FAIL';
+      resultsDiv.innerHTML += `<div><strong>${test}:</strong> ${status} ${details}</div>`;
+    }
+    
+    function runDiagnostic() {
+      updateStatus('Running diagnostic tests...', 'info');
+      const resultsDiv = document.getElementById('results');
+      resultsDiv.innerHTML = '';
+      
+      // Test 1: Leaflet Library
+      const leafletLoaded = typeof L !== 'undefined';
+      addResult('Leaflet Library', leafletLoaded, leafletLoaded ? `v${L.version}` : '');
+      
+      // Test 2: Map Container
+      const mapContainer = document.getElementById('map');
+      const containerExists = mapContainer !== null;
+      addResult('Map Container', containerExists);
+      
+      // Test 3: Geolocation
+      const geoAvailable = 'geolocation' in navigator;
+      addResult('Geolocation API', geoAvailable);
+      
+      // Test 4: HTTPS/Secure Context (needed for geolocation)
+      const secureContext = location.protocol === 'https:' || location.hostname === 'localhost';
+      addResult('Secure Context', secureContext, secureContext ? 'OK' : 'Geolocation may be blocked');
+      
+      // Test 5: Internet Connection
+      fetch('https://tile.openstreetmap.org/0/0/0.png', { mode: 'no-cors' })
+        .then(() => addResult('Internet/OSM Access', true, 'Can reach OpenStreetMap'))
+        .catch(() => addResult('Internet/OSM Access', false, 'Cannot reach OpenStreetMap'));
+      
+      if (leafletLoaded && containerExists) {
+        updateStatus('Basic requirements met. Try initializing map.', 'success');
+      } else {
+        updateStatus('Basic requirements failed. Check console for errors.', 'error');
+      }
+    }
+    
+    function initMap() {
+      updateStatus('Initializing map...', 'info');
+      
+      if (typeof L === 'undefined') {
+        updateStatus('❌ Leaflet not loaded. Check internet connection.', 'error');
+        return;
+      }
+      
+      try {
+        const mapContainer = document.getElementById('map');
+        mapContainer.innerHTML = ''; // Clear container
+        
+        // Create map
+        map = L.map('map').setView([28.6139, 77.2090], 13);
+        
+        // Add tiles
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '© OpenStreetMap contributors',
+          maxZoom: 19
+        }).addTo(map);
+        
+        // Add test marker
+        L.marker([28.6139, 77.2090])
+          .addTo(map)
+          .bindPopup('🧪 Test Location: Delhi, India<br>Map is working!')
+          .openPopup();
+        
+        updateStatus('✅ Map initialized successfully!', 'success');
+        
+        // Force map to recognize container size
+        setTimeout(() => {
+          map.invalidateSize();
+        }, 100);
+        
+      } catch (error) {
+        updateStatus(`❌ Map initialization failed: ${error.message}`, 'error');
+        console.error('Map error:', error);
+      }
+    }
+    
+    function getLocation() {
+      updateStatus('Requesting location access...', 'info');
+      
+      if (!map) {
+        updateStatus('❌ Initialize map first', 'error');
+        return;
+      }
+      
+      if (!navigator.geolocation) {
+        updateStatus('❌ Geolocation not supported', 'error');
+        return;
+      }
+      
+      navigator.geolocation.getCurrentPosition(
+        function(position) {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          const accuracy = position.coords.accuracy;
+          
+          updateStatus(`✅ Location found: ${lat.toFixed(4)}, ${lng.toFixed(4)} (±${Math.round(accuracy)}m)`, 'success');
+          
+          // Fly to location
+          map.flyTo([lat, lng], 16);
+          
+          // Remove old marker
+          if (userMarker) {
+            map.removeLayer(userMarker);
+          }
+          
+          // Add user marker
+          userMarker = L.marker([lat, lng])
+            .addTo(map)
+            .bindPopup(`
+              <div style="text-align: center;">
+                <div style="font-weight: bold; color: #2563eb;">📍 You are here!</div>
+                <div style="font-size: 12px; margin-top: 5px;">
+                  Lat: ${lat.toFixed(6)}<br>
+                  Lng: ${lng.toFixed(6)}<br>
+                  Accuracy: ±${Math.round(accuracy)} meters
+                </div>
+              </div>
+            `)
+            .openPopup();
+        },
+        function(error) {
+          let message = '';
+          switch(error.code) {
+            case error.PERMISSION_DENIED:
+              message = '❌ Location access denied. Please allow location access and try again.';
+              break;
+            case error.POSITION_UNAVAILABLE:
+              message = '❌ Location unavailable. Check GPS/internet.';
+              break;
+            case error.TIMEOUT:
+              message = '❌ Location request timed out.';
+              break;
+            default:
+              message = `❌ Location error: ${error.message}`;
+              break;
+          }
+          updateStatus(message, 'error');
+          console.error('Geolocation error:', error);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 60000
+        }
+      );
+    }
+    
+    // Auto-run diagnostic when page loads
+    window.addEventListener('load', function() {
+      setTimeout(() => {
+        runDiagnostic();
+        // Auto-init map if basic requirements are met
+        setTimeout(() => {
+          if (typeof L !== 'undefined') {
+            initMap();
+          }
+        }, 1000);
+      }, 500);
+    });
+  </script>
+</body>
+</html>

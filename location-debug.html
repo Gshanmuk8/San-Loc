@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Location Debug Tool</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: rgba(255,255,255,0.1);
+            padding: 30px;
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+        }
+        .status {
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 8px;
+            border-left: 4px solid;
+        }
+        .error { background: rgba(239, 68, 68, 0.2); border-color: #ef4444; }
+        .success { background: rgba(34, 197, 94, 0.2); border-color: #22c55e; }
+        .info { background: rgba(59, 130, 246, 0.2); border-color: #3b82f6; }
+        .warning { background: rgba(245, 158, 11, 0.2); border-color: #f59e0b; }
+        button {
+            background: #3b82f6;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px;
+            transition: background 0.3s;
+        }
+        button:hover { background: #2563eb; }
+        .step {
+            background: rgba(255,255,255,0.05);
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 8px;
+            border-left: 3px solid #3b82f6;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 Location Permission Debug Tool</h1>
+        <p>This tool will help diagnose why location access is failing.</p>
+        
+        <button onclick="checkPermissions()">🔍 Check Browser Permissions</button>
+        <button onclick="testLocation()">📍 Test Location Access</button>
+        
+        <div id="results"></div>
+        
+        <div class="step">
+            <h3>📋 Manual Permission Steps:</h3>
+            <p><strong>For Chrome:</strong></p>
+            <ol>
+                <li>Look for a 🔒 or 🌐 icon in the address bar</li>
+                <li>Click it and set "Location" to "Allow"</li>
+                <li>Refresh the page</li>
+            </ol>
+            
+            <p><strong>For Firefox:</strong></p>
+            <ol>
+                <li>Look for a 🔒 shield icon in the address bar</li>
+                <li>Click it and enable location</li>
+                <li>Refresh the page</li>
+            </ol>
+        </div>
+    </div>
+
+    <script>
+        function addResult(message, type = 'info') {
+            const resultsDiv = document.getElementById('results');
+            const resultHTML = `
+                <div class="status ${type}">
+                    <strong>${new Date().toLocaleTimeString()}:</strong> ${message}
+                </div>
+            `;
+            resultsDiv.innerHTML += resultHTML;
+        }
+
+        async function checkPermissions() {
+            addResult('🔍 Checking browser permissions...', 'info');
+            
+            // Check if Permissions API is supported
+            if ('permissions' in navigator) {
+                try {
+                    const permission = await navigator.permissions.query({name: 'geolocation'});
+                    addResult(`📋 Permission state: <strong>${permission.state}</strong>`, 
+                        permission.state === 'granted' ? 'success' : 
+                        permission.state === 'denied' ? 'error' : 'warning');
+                    
+                    if (permission.state === 'denied') {
+                        addResult(`❌ Location is BLOCKED. You need to manually enable it:
+                            <br>1. Click the 🔒 lock icon in your address bar
+                            <br>2. Change Location to "Allow"
+                            <br>3. Refresh this page`, 'error');
+                    } else if (permission.state === 'prompt') {
+                        addResult('⚠️ Permission will be requested when you test location', 'warning');
+                    }
+                } catch (error) {
+                    addResult(`❌ Permission check failed: ${error.message}`, 'error');
+                }
+            } else {
+                addResult('⚠️ Permissions API not supported. Will test directly.', 'warning');
+            }
+            
+            // Check geolocation availability
+            if ('geolocation' in navigator) {
+                addResult('✅ Geolocation API is available', 'success');
+            } else {
+                addResult('❌ Geolocation API not supported', 'error');
+            }
+            
+            // Check secure context
+            if (location.protocol === 'https:' || location.hostname === 'localhost') {
+                addResult('✅ Secure context (HTTPS or localhost)', 'success');
+            } else {
+                addResult('⚠️ Insecure context - geolocation may be blocked', 'warning');
+            }
+        }
+
+        function testLocation() {
+            addResult('📍 Testing location access...', 'info');
+            
+            if (!navigator.geolocation) {
+                addResult('❌ Geolocation not supported', 'error');
+                return;
+            }
+
+            const startTime = Date.now();
+
+            navigator.geolocation.getCurrentPosition(
+                function(position) {
+                    const elapsed = Date.now() - startTime;
+                    const lat = position.coords.latitude.toFixed(6);
+                    const lng = position.coords.longitude.toFixed(6);
+                    const accuracy = Math.round(position.coords.accuracy);
+                    
+                    addResult(`✅ SUCCESS! Location found in ${elapsed}ms:
+                        <br>📍 Coordinates: ${lat}, ${lng}
+                        <br>📡 Accuracy: ±${accuracy} meters`, 'success');
+                },
+                function(error) {
+                    const elapsed = Date.now() - startTime;
+                    let message = '';
+                    let instructions = '';
+                    
+                    switch(error.code) {
+                        case 1: // PERMISSION_DENIED
+                            message = '🚫 PERMISSION DENIED';
+                            instructions = `<br><strong>Fix this by:</strong>
+                                <br>1. Click the 🔒 icon next to the URL
+                                <br>2. Set Location to "Allow"
+                                <br>3. Refresh the page and try again`;
+                            break;
+                        case 2: // POSITION_UNAVAILABLE
+                            message = '📍 POSITION UNAVAILABLE';
+                            instructions = `<br><strong>Try:</strong>
+                                <br>1. Enable GPS on your device
+                                <br>2. Check internet connection
+                                <br>3. Move near a window`;
+                            break;
+                        case 3: // TIMEOUT
+                            message = '⏱️ TIMEOUT';
+                            instructions = `<br><strong>Try:</strong>
+                                <br>1. Check internet connection
+                                <br>2. Wait and try again`;
+                            break;
+                        default:
+                            message = '❌ UNKNOWN ERROR';
+                            instructions = '<br>Check browser console for details';
+                    }
+                    
+                    addResult(`${message} (after ${elapsed}ms)
+                        <br>Error: ${error.message}${instructions}`, 'error');
+                },
+                {
+                    enableHighAccuracy: true,
+                    timeout: 10000,
+                    maximumAge: 60000
+                }
+            );
+        }
+
+        // Auto-run permission check
+        window.addEventListener('load', function() {
+            setTimeout(checkPermissions, 500);
+        });
+    </script>
+</body>
+</html>

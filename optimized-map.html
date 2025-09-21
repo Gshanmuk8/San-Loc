@@ -1,0 +1,693 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>San#Loc - Optimized Map Performance</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+     crossorigin=""/>
+  <style>
+    #map {
+      height: 400px !important;
+      width: 100% !important;
+      border-radius: 12px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+      background: #f8f9fa;
+    }
+    
+    .leaflet-container {
+      border-radius: 12px;
+      font-family: 'Arial', sans-serif;
+    }
+    
+    .user-location-marker {
+      background: none !important;
+      border: none !important;
+      font-size: 28px;
+      text-align: center;
+      animation: pulse 2s infinite;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.3));
+    }
+    
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.15); }
+      100% { transform: scale(1); }
+    }
+
+    /* Performance: Use transform instead of changing properties */
+    .optimized-marker {
+      will-change: transform;
+      transform: translateZ(0); /* GPU acceleration */
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-blue-600 via-blue-400 to-blue-200">
+
+  <!-- Navigation Header -->
+  <nav class="bg-white/20 backdrop-blur-xl border-b border-white/30 p-4">
+    <div class="max-w-6xl mx-auto flex justify-between items-center">
+      <div class="flex items-center space-x-4">
+        <h1 class="text-2xl font-bold text-white">San#Loc</h1>
+        <span class="text-blue-100">Optimized Performance</span>
+      </div>
+      <div class="flex items-center space-x-4">
+        <button id="clearCacheBtn" class="px-4 py-2 bg-white/20 text-white rounded-lg hover:bg-white/30 transition-colors">
+          Clear Cache
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <div class="max-w-4xl mx-auto p-6">
+    
+    <!-- Performance Metrics -->
+    <div class="bg-white/20 backdrop-blur-xl rounded-xl p-4 mb-6 text-white">
+      <h3 class="font-bold mb-2">📊 Performance Metrics</h3>
+      <div class="grid grid-cols-3 gap-4 text-sm">
+        <div>Location Requests: <span id="locationRequestCount">0</span></div>
+        <div>Cache Hits: <span id="cacheHitCount">0</span></div>
+        <div>Memory Usage: <span id="memoryUsage">-</span></div>
+      </div>
+    </div>
+
+    <!-- Map Section -->
+    <div id="mapSection" class="mb-8">
+      <div class="bg-white/20 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/30 overflow-hidden">
+        <!-- Map Header -->
+        <div class="bg-gradient-to-r from-blue-600 to-blue-800 px-6 py-4 text-white">
+          <div class="flex justify-between items-center">
+            <div>
+              <h3 class="text-xl font-bold flex items-center">
+                <span class="mr-2">🗺️</span>
+                Optimized Location Tracking
+              </h3>
+              <p class="text-blue-100 text-sm">High-performance GPS with smart caching</p>
+            </div>
+            <div class="flex space-x-2">
+              <button id="showLocationBtn" 
+                class="px-4 py-2 bg-white/20 hover:bg-white/30 rounded-lg transition-colors text-sm font-medium">
+                📍 Show My Location
+              </button>
+              <button id="trackLocationBtn" 
+                class="px-4 py-2 bg-green-500/80 hover:bg-green-600 rounded-lg transition-colors text-sm font-medium">
+                🔄 Track Movement
+              </button>
+              <button id="stopTrackingBtn" 
+                class="px-4 py-2 bg-red-500/80 hover:bg-red-600 rounded-lg transition-colors text-sm font-medium hidden">
+                ⏹️ Stop
+              </button>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Map Container -->
+        <div class="p-6">
+          <!-- Status Display -->
+          <div id="mapStatus" class="mb-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
+            <div class="flex items-center">
+              <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600 mr-2"></div>
+              <span class="text-blue-800 font-medium">Initializing optimized map...</span>
+            </div>
+          </div>
+          
+          <!-- Map Container -->
+          <div id="map" class="w-full h-96 rounded-xl shadow-lg border-2 border-white/30 overflow-hidden">
+            <!-- Map will load here -->
+          </div>
+          
+          <!-- Performance Info -->
+          <div id="performanceInfo" class="mt-4 p-3 bg-gray-50 rounded-lg text-sm">
+            <div class="grid grid-cols-2 gap-4">
+              <div>Last Update: <span id="lastUpdateTime">-</span></div>
+              <div>Update Frequency: <span id="updateFrequency">-</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaflet JavaScript -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+     crossorigin=""></script>
+  
+  <script>
+    // ============================================================================
+    // OPTIMIZED MAP IMPLEMENTATION WITH PERFORMANCE ENHANCEMENTS
+    // ============================================================================
+
+    // Performance tracking
+    const performanceMetrics = {
+      locationRequests: 0,
+      cacheHits: 0,
+      updateCount: 0,
+      startTime: Date.now()
+    };
+
+    // Optimized state management
+    class OptimizedMapManager {
+      constructor() {
+        this.map = null;
+        this.userMarker = null;
+        this.isInitialized = false;
+        this.watchId = null;
+        this.isTracking = false;
+        
+        // Performance optimizations
+        this.locationCache = new Map();
+        this.lastUpdateTime = 0;
+        this.updateThrottle = 1000; // Minimum 1 second between updates
+        this.maxCacheAge = 5 * 60 * 1000; // 5 minutes
+        
+        // Reusable DOM elements (avoid repeated queries)
+        this.elements = {};
+        this.initElements();
+        
+        // Throttled functions
+        this.throttledUpdateMarker = this.throttle(this.updateMarker.bind(this), 500);
+        this.throttledUpdateStatus = this.throttle(this.updateStatus.bind(this), 100);
+      }
+
+      // Cache DOM elements for better performance
+      initElements() {
+        this.elements = {
+          mapStatus: document.getElementById('mapStatus'),
+          locationRequestCount: document.getElementById('locationRequestCount'),
+          cacheHitCount: document.getElementById('cacheHitCount'),
+          memoryUsage: document.getElementById('memoryUsage'),
+          lastUpdateTime: document.getElementById('lastUpdateTime'),
+          updateFrequency: document.getElementById('updateFrequency'),
+          showLocationBtn: document.getElementById('showLocationBtn'),
+          trackLocationBtn: document.getElementById('trackLocationBtn'),
+          stopTrackingBtn: document.getElementById('stopTrackingBtn'),
+          clearCacheBtn: document.getElementById('clearCacheBtn')
+        };
+      }
+
+      // Throttle function to prevent excessive calls
+      throttle(func, delay) {
+        let timeoutId;
+        let lastExecTime = 0;
+        return function (...args) {
+          const currentTime = Date.now();
+          
+          if (currentTime - lastExecTime > delay) {
+            func.apply(this, args);
+            lastExecTime = currentTime;
+          } else {
+            clearTimeout(timeoutId);
+            timeoutId = setTimeout(() => {
+              func.apply(this, args);
+              lastExecTime = Date.now();
+            }, delay - (currentTime - lastExecTime));
+          }
+        };
+      }
+
+      // Debounce function for rapid updates
+      debounce(func, delay) {
+        let timeoutId;
+        return function (...args) {
+          clearTimeout(timeoutId);
+          timeoutId = setTimeout(() => func.apply(this, args), delay);
+        };
+      }
+
+      // Smart location caching
+      getCachedLocation(accuracy = 1000) {
+        const now = Date.now();
+        
+        for (const [key, data] of this.locationCache.entries()) {
+          if (now - data.timestamp < this.maxCacheAge && data.accuracy <= accuracy) {
+            performanceMetrics.cacheHits++;
+            this.updateMetrics();
+            console.log('📦 Using cached location:', data.coords);
+            return data;
+          }
+        }
+        return null;
+      }
+
+      // Cache location data
+      cacheLocation(position) {
+        const key = `${position.coords.latitude.toFixed(4)}_${position.coords.longitude.toFixed(4)}`;
+        this.locationCache.set(key, {
+          coords: {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            accuracy: position.coords.accuracy
+          },
+          timestamp: Date.now()
+        });
+
+        // Limit cache size to prevent memory bloat
+        if (this.locationCache.size > 10) {
+          const firstKey = this.locationCache.keys().next().value;
+          this.locationCache.delete(firstKey);
+        }
+      }
+
+      // Initialize map with optimization
+      async initMap() {
+        console.log('🚀 Initializing optimized map...');
+        
+        if (this.isInitialized) {
+          console.log('Map already initialized');
+          return;
+        }
+
+        const mapElement = document.getElementById('map');
+        if (!mapElement) {
+          console.error('Map container not found');
+          return;
+        }
+
+        if (typeof L === 'undefined') {
+          console.error('Leaflet not loaded');
+          this.updateStatus('Map library failed to load', 'error');
+          return;
+        }
+
+        try {
+          this.updateStatus('Creating optimized map...', 'loading');
+          
+          // Clear existing map instance properly
+          if (this.map) {
+            this.map.remove();
+          }
+          
+          // Create map with performance settings
+          this.map = L.map('map', {
+            preferCanvas: true, // Use Canvas for better performance
+            zoomSnap: 0.25,
+            wheelPxPerZoomLevel: 120,
+            maxZoom: 19,
+            // Reduce tile loading for better performance
+            detectRetina: false
+          }).setView([28.6139, 77.2090], 13);
+          
+          // Optimized tile layer with caching
+          const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 19,
+            // Performance optimizations
+            keepBuffer: 2,
+            updateWhenZooming: false,
+            updateWhenIdle: true
+          });
+          
+          tileLayer.addTo(this.map);
+          
+          // Add initial marker (reusable)
+          this.initialMarker = L.marker([28.6139, 77.2090])
+            .addTo(this.map)
+            .bindPopup('🏙️ Delhi, India<br>Optimized map ready!');
+          
+          this.isInitialized = true;
+          this.updateStatus('✅ Optimized map ready!', 'success');
+          
+        } catch (error) {
+          console.error('Map initialization error:', error);
+          this.updateStatus(`Map initialization failed: ${error.message}`, 'error');
+        }
+      }
+
+      // Optimized location fetching
+      async getUserLocation(useCache = true) {
+        console.log('📍 Getting optimized location...');
+        
+        if (!this.isInitialized) {
+          await this.initMap();
+        }
+
+        if (!navigator.geolocation) {
+          this.updateStatus('Geolocation not supported', 'error');
+          return;
+        }
+
+        // Check cache first
+        if (useCache) {
+          const cachedLocation = this.getCachedLocation(200);
+          if (cachedLocation) {
+            this.displayLocation(cachedLocation.coords);
+            return;
+          }
+        }
+
+        this.updateStatus('🎯 Getting precise location...', 'loading');
+        performanceMetrics.locationRequests++;
+
+        const options = {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: useCache ? 60000 : 0
+        };
+
+        try {
+          const position = await this.getCurrentPositionAsync(options);
+          this.cacheLocation(position);
+          this.displayLocation(position.coords);
+          this.updateMetrics();
+        } catch (error) {
+          this.handleLocationError(error);
+        }
+      }
+
+      // Promise-based geolocation
+      getCurrentPositionAsync(options) {
+        return new Promise((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, options);
+        });
+      }
+
+      // Optimized location tracking with smart updates
+      startLocationTracking() {
+        if (this.isTracking) {
+          console.log('Already tracking location');
+          return;
+        }
+
+        if (!navigator.geolocation) {
+          this.updateStatus('Geolocation not supported', 'error');
+          return;
+        }
+
+        console.log('🔄 Starting optimized location tracking...');
+        this.isTracking = true;
+        
+        // Update UI
+        this.elements.trackLocationBtn.classList.add('hidden');
+        this.elements.stopTrackingBtn.classList.remove('hidden');
+        
+        const options = {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 5000 // Allow some caching for performance
+        };
+
+        let lastPosition = null;
+        let updateCount = 0;
+
+        this.watchId = navigator.geolocation.watchPosition(
+          (position) => {
+            const now = Date.now();
+            updateCount++;
+            
+            // Smart filtering: only update if significant change
+            if (lastPosition) {
+              const distance = this.calculateDistance(
+                lastPosition.coords,
+                position.coords
+              );
+              
+              // Skip update if moved less than 10 meters and accuracy is poor
+              if (distance < 10 && position.coords.accuracy > 100) {
+                console.log('📊 Skipping minor position update');
+                return;
+              }
+            }
+
+            // Throttle updates to prevent overwhelming the UI
+            if (now - this.lastUpdateTime < this.updateThrottle) {
+              return;
+            }
+
+            console.log(`🎯 Location update #${updateCount}:`, position.coords);
+            
+            this.lastUpdateTime = now;
+            lastPosition = position;
+            performanceMetrics.locationRequests++;
+            
+            // Use throttled updates
+            this.throttledUpdateMarker(position.coords);
+            this.cacheLocation(position);
+            this.updateMetrics();
+          },
+          (error) => this.handleLocationError(error),
+          options
+        );
+
+        this.updateStatus('🔄 Tracking location...', 'loading');
+      }
+
+      // Stop location tracking with proper cleanup
+      stopLocationTracking() {
+        if (!this.isTracking) {
+          return;
+        }
+
+        console.log('⏹️ Stopping location tracking...');
+        
+        if (this.watchId !== null) {
+          navigator.geolocation.clearWatch(this.watchId);
+          this.watchId = null;
+        }
+        
+        this.isTracking = false;
+        
+        // Update UI
+        this.elements.trackLocationBtn.classList.remove('hidden');
+        this.elements.stopTrackingBtn.classList.add('hidden');
+        
+        this.updateStatus('⏹️ Location tracking stopped', 'warning');
+      }
+
+      // Efficient marker updates (reuse instead of recreate)
+      updateMarker(coords) {
+        if (!this.map) return;
+
+        const { latitude: lat, longitude: lng, accuracy } = coords;
+
+        // Smooth map movement instead of instant
+        this.map.flyTo([lat, lng], Math.max(this.map.getZoom(), 16), {
+          animate: true,
+          duration: 0.5 // Faster animation for better UX
+        });
+
+        // Reuse marker instead of creating new ones
+        if (this.userMarker) {
+          // Update existing marker position
+          this.userMarker.setLatLng([lat, lng]);
+          this.userMarker.setPopupContent(this.createPopupContent(coords));
+        } else {
+          // Create marker only once
+          this.userMarker = L.marker([lat, lng], {
+            icon: L.divIcon({
+              className: 'user-location-marker optimized-marker',
+              html: '📍',
+              iconSize: [30, 30],
+              iconAnchor: [15, 30]
+            })
+          })
+          .addTo(this.map)
+          .bindPopup(this.createPopupContent(coords))
+          .openPopup();
+        }
+
+        // Remove initial marker when user location is found
+        if (this.initialMarker) {
+          this.map.removeLayer(this.initialMarker);
+          this.initialMarker = null;
+        }
+      }
+
+      // Optimized display location
+      displayLocation(coords) {
+        this.throttledUpdateMarker(coords);
+        this.updateStatus('✅ Location found!', 'success');
+      }
+
+      // Create optimized popup content
+      createPopupContent(coords) {
+        const { latitude: lat, longitude: lng, accuracy } = coords;
+        return `
+          <div style="text-align: center; font-family: Arial, sans-serif;">
+            <div style="font-size: 16px; font-weight: bold; color: #2563eb; margin-bottom: 6px;">
+              📍 You are here!
+            </div>
+            <div style="font-size: 12px; color: #666;">
+              ${lat.toFixed(6)}, ${lng.toFixed(6)}
+            </div>
+            ${accuracy ? `<div style="font-size: 10px; color: #999;">±${Math.round(accuracy)}m</div>` : ''}
+          </div>
+        `;
+      }
+
+      // Efficient status updates
+      updateStatus(message, type = 'info') {
+        if (!this.elements.mapStatus) return;
+
+        const icons = { loading: '⏳', success: '✅', error: '❌', warning: '⚠️' };
+        const colors = { loading: '#2563eb', success: '#059669', error: '#dc2626', warning: '#d97706' };
+
+        // Use DocumentFragment for better performance
+        const fragment = document.createDocumentFragment();
+        const container = document.createElement('div');
+        container.className = 'flex items-center';
+        container.innerHTML = `
+          <span style="font-size: 16px; margin-right: 8px;">${icons[type] || '📍'}</span>
+          <span style="color: ${colors[type] || '#1f2937'}; font-weight: 500;">${message}</span>
+        `;
+        
+        fragment.appendChild(container);
+        this.elements.mapStatus.innerHTML = '';
+        this.elements.mapStatus.appendChild(fragment);
+      }
+
+      // Performance metrics updates
+      updateMetrics() {
+        if (this.elements.locationRequestCount) {
+          this.elements.locationRequestCount.textContent = performanceMetrics.locationRequests;
+        }
+        if (this.elements.cacheHitCount) {
+          this.elements.cacheHitCount.textContent = performanceMetrics.cacheHits;
+        }
+        if (this.elements.lastUpdateTime) {
+          this.elements.lastUpdateTime.textContent = new Date().toLocaleTimeString();
+        }
+        if (this.elements.updateFrequency) {
+          const runtime = (Date.now() - performanceMetrics.startTime) / 1000;
+          const frequency = (performanceMetrics.locationRequests / runtime).toFixed(2);
+          this.elements.updateFrequency.textContent = `${frequency}/sec`;
+        }
+
+        // Memory usage (if supported)
+        if (performance.memory && this.elements.memoryUsage) {
+          const mb = (performance.memory.usedJSHeapSize / 1024 / 1024).toFixed(1);
+          this.elements.memoryUsage.textContent = `${mb}MB`;
+        }
+      }
+
+      // Utility: Calculate distance between two coordinates
+      calculateDistance(coord1, coord2) {
+        const R = 6371e3; // Earth's radius in meters
+        const φ1 = coord1.latitude * Math.PI/180;
+        const φ2 = coord2.latitude * Math.PI/180;
+        const Δφ = (coord2.latitude-coord1.latitude) * Math.PI/180;
+        const Δλ = (coord2.longitude-coord1.longitude) * Math.PI/180;
+
+        const a = Math.sin(Δφ/2) * Math.sin(Δφ/2) +
+                  Math.cos(φ1) * Math.cos(φ2) *
+                  Math.sin(Δλ/2) * Math.sin(Δλ/2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+
+        return R * c; // Distance in meters
+      }
+
+      // Error handling
+      handleLocationError(error) {
+        console.error('Location error:', error);
+        let message = '';
+        switch(error.code) {
+          case 1: message = 'Location access denied'; break;
+          case 2: message = 'Location unavailable'; break;
+          case 3: message = 'Location timeout'; break;
+          default: message = 'Location error';
+        }
+        this.updateStatus(`❌ ${message}`, 'error');
+      }
+
+      // Clear cache and reset
+      clearCache() {
+        this.locationCache.clear();
+        performanceMetrics.cacheHits = 0;
+        performanceMetrics.locationRequests = 0;
+        performanceMetrics.startTime = Date.now();
+        this.updateMetrics();
+        console.log('🗑️ Cache cleared');
+        this.updateStatus('Cache cleared', 'success');
+      }
+
+      // Cleanup function for memory management
+      destroy() {
+        this.stopLocationTracking();
+        
+        if (this.map) {
+          this.map.remove();
+          this.map = null;
+        }
+        
+        this.locationCache.clear();
+        this.elements = {};
+        
+        console.log('🧹 Map manager destroyed and memory cleaned');
+      }
+    }
+
+    // ============================================================================
+    // INITIALIZATION AND EVENT HANDLERS
+    // ============================================================================
+
+    let mapManager;
+
+    // Initialize when DOM is ready
+    document.addEventListener('DOMContentLoaded', async function() {
+      console.log('🚀 Loading optimized map system...');
+      
+      // Wait for Leaflet to load
+      if (typeof L === 'undefined') {
+        console.error('❌ Leaflet failed to load');
+        return;
+      }
+
+      console.log(`✅ Leaflet v${L.version} loaded`);
+      
+      // Initialize optimized map manager
+      mapManager = new OptimizedMapManager();
+      await mapManager.initMap();
+      
+      // Set up event listeners
+      setupEventListeners();
+      
+      // Update metrics every 5 seconds
+      setInterval(() => mapManager.updateMetrics(), 5000);
+    });
+
+    // Event listeners setup
+    function setupEventListeners() {
+      const { elements } = mapManager;
+      
+      if (elements.showLocationBtn) {
+        elements.showLocationBtn.addEventListener('click', () => {
+          mapManager.getUserLocation();
+        });
+      }
+      
+      if (elements.trackLocationBtn) {
+        elements.trackLocationBtn.addEventListener('click', () => {
+          mapManager.startLocationTracking();
+        });
+      }
+      
+      if (elements.stopTrackingBtn) {
+        elements.stopTrackingBtn.addEventListener('click', () => {
+          mapManager.stopLocationTracking();
+        });
+      }
+      
+      if (elements.clearCacheBtn) {
+        elements.clearCacheBtn.addEventListener('click', () => {
+          mapManager.clearCache();
+        });
+      }
+    }
+
+    // Clean up when page unloads
+    window.addEventListener('beforeunload', () => {
+      if (mapManager) {
+        mapManager.destroy();
+      }
+    });
+
+    // Expose for debugging
+    window.mapManager = mapManager;
+    window.performanceMetrics = performanceMetrics;
+  </script>
+</body>
+</html>

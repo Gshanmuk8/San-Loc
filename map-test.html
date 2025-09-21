@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Map Test - San#Loc</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+     crossorigin=""/>
+  <style>
+    #map {
+      height: 400px !important;
+      border-radius: 12px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+    }
+    .leaflet-container {
+      border-radius: 12px;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-blue-600 via-blue-400 to-blue-200 p-8">
+
+  <div class="max-w-4xl mx-auto">
+    <h1 class="text-4xl font-bold text-white mb-8 text-center">Map Test Page</h1>
+    
+    <!-- Map Section - Always Visible -->
+    <div class="bg-white/20 backdrop-blur-xl rounded-3xl shadow-2xl border border-white/30 overflow-hidden">
+      <!-- Map Header -->
+      <div class="bg-gradient-to-r from-blue-600 to-blue-800 px-6 py-4 text-white">
+        <div class="flex justify-between items-center">
+          <div>
+            <h3 class="text-xl font-bold flex items-center">
+              <span class="mr-2">🗺️</span>
+              Test Map
+            </h3>
+            <p class="text-blue-100 text-sm">Testing Leaflet integration</p>
+          </div>
+          <button id="showLocationBtn" 
+            class="px-4 py-2 bg-white/20 hover:bg-white/30 rounded-lg transition-colors text-sm font-medium">
+            📍 Show My Location
+          </button>
+        </div>
+      </div>
+      
+      <!-- Map Container -->
+      <div class="p-6">
+        <!-- Status Display -->
+        <div id="mapStatus" class="mb-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
+          <div class="flex items-center">
+            <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600 mr-2"></div>
+            <span class="text-blue-800 font-medium">Starting map test...</span>
+          </div>
+        </div>
+        
+        <!-- Map Container -->
+        <div id="map" class="w-full h-96 rounded-xl shadow-lg border-2 border-white/30 overflow-hidden bg-gray-200">
+          <!-- Map will load here -->
+        </div>
+        
+        <!-- Error/Info Messages -->
+        <div id="locationAlert" class="mt-4 p-4 rounded-lg hidden">
+          <!-- Status messages will appear here -->
+        </div>
+        
+        <!-- Debug Info -->
+        <div class="mt-4 p-4 bg-gray-100 rounded-lg">
+          <h4 class="font-bold text-gray-800 mb-2">Debug Information:</h4>
+          <div id="debugInfo" class="text-sm text-gray-600 space-y-1">
+            <div>Leaflet loaded: <span id="leafletStatus">Checking...</span></div>
+            <div>Map container: <span id="containerStatus">Checking...</span></div>
+            <div>Geolocation: <span id="geoStatus">Checking...</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="mt-6 text-center">
+      <a href="/home" class="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+        ← Back to Home
+      </a>
+    </div>
+  </div>
+
+  <!-- Leaflet JavaScript -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+     crossorigin=""></script>
+  
+  <script>
+    // Simple Map Test Implementation
+    let map = null;
+    let userMarker = null;
+    
+    function updateStatus(message, type = 'info') {
+      const mapStatus = document.getElementById('mapStatus');
+      const colors = {
+        info: 'bg-blue-50 border-blue-200 text-blue-800',
+        success: 'bg-green-50 border-green-200 text-green-800',
+        error: 'bg-red-50 border-red-200 text-red-800',
+        warning: 'bg-yellow-50 border-yellow-200 text-yellow-800'
+      };
+      
+      mapStatus.className = `mb-4 p-3 rounded-lg border ${colors[type] || colors.info}`;
+      mapStatus.innerHTML = `<div class="font-medium">${message}</div>`;
+    }
+    
+    function updateDebugInfo() {
+      // Check Leaflet
+      document.getElementById('leafletStatus').textContent = typeof L !== 'undefined' ? `✅ v${L.version}` : '❌ Not loaded';
+      
+      // Check map container
+      const mapElement = document.getElementById('map');
+      document.getElementById('containerStatus').textContent = mapElement ? '✅ Found' : '❌ Missing';
+      
+      // Check geolocation
+      document.getElementById('geoStatus').textContent = navigator.geolocation ? '✅ Available' : '❌ Not supported';
+    }
+    
+    function initTestMap() {
+      console.log('🧪 Starting map test...');
+      updateStatus('Initializing test map...', 'info');
+      updateDebugInfo();
+      
+      // Check if Leaflet is loaded
+      if (typeof L === 'undefined') {
+        updateStatus('❌ Leaflet library failed to load', 'error');
+        return;
+      }
+      
+      const mapElement = document.getElementById('map');
+      if (!mapElement) {
+        updateStatus('❌ Map container not found', 'error');
+        return;
+      }
+      
+      try {
+        updateStatus('Creating map instance...', 'info');
+        
+        // Create the map
+        map = L.map('map').setView([28.6139, 77.2090], 13); // Delhi, India
+        
+        updateStatus('Adding map tiles...', 'info');
+        
+        // Add OpenStreetMap tiles
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          attribution: '© OpenStreetMap contributors',
+          maxZoom: 19
+        }).addTo(map);
+        
+        // Add a test marker
+        L.marker([28.6139, 77.2090])
+          .addTo(map)
+          .bindPopup('🧪 Test marker - Delhi, India<br>Click "Show My Location" to find you!')
+          .openPopup();
+        
+        updateStatus('✅ Map loaded successfully! Ready to find your location.', 'success');
+        
+      } catch (error) {
+        console.error('Map creation error:', error);
+        updateStatus(`❌ Failed to create map: ${error.message}`, 'error');
+      }
+    }
+    
+    function getUserLocation() {
+      console.log('📍 Getting user location...');
+      
+      if (!map) {
+        updateStatus('❌ Map not ready', 'error');
+        return;
+      }
+      
+      if (!navigator.geolocation) {
+        updateStatus('❌ Geolocation not supported', 'error');
+        return;
+      }
+      
+      updateStatus('📍 Requesting your location...', 'info');
+      
+      navigator.geolocation.getCurrentPosition(
+        function(position) {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          const accuracy = position.coords.accuracy;
+          
+          console.log(`✅ Location: ${lat}, ${lng}`);
+          
+          // Fly to user location
+          map.flyTo([lat, lng], 16, {
+            animate: true,
+            duration: 2
+          });
+          
+          // Remove existing user marker
+          if (userMarker) {
+            map.removeLayer(userMarker);
+          }
+          
+          // Add user marker
+          userMarker = L.marker([lat, lng])
+            .addTo(map)
+            .bindPopup(`
+              <div style="text-align: center;">
+                <div style="font-weight: bold; color: #2563eb; margin-bottom: 8px;">
+                  📍 You are here!
+                </div>
+                <div style="font-size: 12px;">
+                  Lat: ${lat.toFixed(6)}<br>
+                  Lng: ${lng.toFixed(6)}<br>
+                  Accuracy: ±${Math.round(accuracy)}m
+                </div>
+              </div>
+            `)
+            .openPopup();
+          
+          updateStatus(`✅ Location found! Accuracy: ±${Math.round(accuracy)}m`, 'success');
+        },
+        function(error) {
+          console.error('Geolocation error:', error);
+          let message = '';
+          switch(error.code) {
+            case error.PERMISSION_DENIED:
+              message = '🚫 Location access denied. Please enable location services.';
+              break;
+            case error.POSITION_UNAVAILABLE:
+              message = '📍 Location unavailable. Check your GPS.';
+              break;
+            case error.TIMEOUT:
+              message = '⏱️ Location request timed out.';
+              break;
+            default:
+              message = '❌ Unknown location error.';
+              break;
+          }
+          updateStatus(message, 'error');
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 60000
+        }
+      );
+    }
+    
+    // Initialize when DOM is ready
+    document.addEventListener('DOMContentLoaded', function() {
+      console.log('🚀 Map test page loading...');
+      
+      // Wait for Leaflet to load
+      setTimeout(function() {
+        updateDebugInfo();
+        initTestMap();
+      }, 500);
+      
+      // Button click handler
+      document.getElementById('showLocationBtn').addEventListener('click', getUserLocation);
+    });
+  </script>
+</body>
+</html>
